@@ -172,6 +172,13 @@ restic_command check --read-data
 )
 (
   BASM_MODULES=basm
+  chown() {
+    [[ $# == 2 && "$1" == 2000:2000 ]] || return 1
+    case "$2" in
+      "$BASM_ROOT/config/stalwart"|"$BASM_ROOT/data/stalwart") printf 'chown %s\n' "$2" >> "$CALLS" ;;
+      *) return 1 ;;
+    esac
+  }
   installed_versions() { printf '{}\n'; }
   validate_update_versions() { :; }
   render_stack() {
@@ -206,6 +213,8 @@ restic_command check --read-data
   update_deployment "$ROOT_DIR"
   [[ ! -e "$BASM_ROOT/config/update-in-progress" ]]
   grep -Fxq banner "$CALLS"
+  grep -Fxq "chown $BASM_ROOT/config/stalwart" "$CALLS"
+  grep -Fxq "chown $BASM_ROOT/data/stalwart" "$CALLS"
   [[ "$(grep -n '^backup$' "$CALLS" | cut -d: -f1)" -lt "$(grep -n '^start$' "$CALLS" | cut -d: -f1)" ]]
   FAIL_START=true expect_failure update_deployment "$ROOT_DIR"
   [[ -f "$BASM_ROOT/config/update-in-progress" ]]
