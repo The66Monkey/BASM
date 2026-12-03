@@ -6,7 +6,9 @@ module_install() {
   log "Installing BASM core components"
 
   ensure_dir "$BASM_ROOT/config"
-  prepare_stalwart_storage || fail "Cannot prepare Stalwart configuration storage."
+  if [[ "${STALWART_ENABLED:-yes}" == yes ]]; then
+    prepare_stalwart_storage || fail "Cannot prepare Stalwart configuration storage."
+  fi
   ensure_dir "$BASM_ROOT/data/erpnext"
   ensure_dir "$BASM_ROOT/data/nextcloud"
   ensure_dir "$BASM_ROOT/data/restic"

@@ -9,8 +9,9 @@ def render(template, company, scheme, port, erp, cloud, mail, fluxer, hotdog="",
            lamp_host="", lamp_port="8080", lamp_domain=""):
     suffix = "" if (scheme, port) in {("https", "443"), ("http", "80")} else f":{port}"
     services = [(erp, "ERPNext - Business", "erpnext", "E"),
-                (cloud, "Nextcloud - Files", "nextcloud", "N"),
-                (mail, "Stalwart - Email", "stalwart", "S")]
+                (cloud, "Nextcloud - Files", "nextcloud", "N")]
+    if mail:
+        services.append((mail, "Stalwart - Email", "stalwart", "S"))
     if fluxer:
         services.append((fluxer, "Fluxer - Chat and calls", "fluxer", "F"))
     if hotdog:

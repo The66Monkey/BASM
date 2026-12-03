@@ -122,6 +122,29 @@ PY
   jq -e '.services.nextcloud.image == .services["nextcloud-cron"].image and
     .services["erpnext-backend"].depends_on["erpnext-create-site"].condition == "service_completed_successfully"' "$TEMP/compose.json" >/dev/null
 done
+STALWART_ENABLED=no
+render_stack
+render_homepage
+/usr/bin/python3 - "$BASM_ROOT" <<'PY'
+import json
+import sys
+from pathlib import Path
+import yaml
+
+root = Path(sys.argv[1])
+compose = yaml.safe_load((root / "docker-compose.yml").read_text())
+assert compose["services"]["stalwart-mail"]["profiles"] == ["retired-stalwart"]
+routes = json.loads((root / "config/traefik.yml").read_text())
+assert "mail" not in routes["http"]["routers"]
+assert "mail-canonical" not in routes["http"]["middlewares"]
+assert "tcp" not in routes
+assert "Stalwart - Email" not in (root / "home/index.html").read_text()
+PY
+printf '{"services":{"stalwart-mail":{"image":"stalwartlabs/stalwart:v1"}}}\n' > "$BASM_ROOT/config/images.json"
+basm_stack config --format json > "$TEMP/disabled-compose.json"
+jq -e '.services | has("stalwart-mail") | not' "$TEMP/disabled-compose.json" >/dev/null
+rm "$BASM_ROOT/config/images.json"
+STALWART_ENABLED=yes
 printf '192.0.2.245\n' > "$BASM_ROOT/config/traefik-edge-ip"
 render_stack
 python3 - "$BASM_ROOT/config/traefik-static.yml" <<'PY'

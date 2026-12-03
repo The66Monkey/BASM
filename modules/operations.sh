@@ -11,7 +11,10 @@ read_deployment_settings() {
   ERP_ROT_RUT="${ERP_ROT_RUT:-no}"
   ERP_IMAGE="${ERP_IMAGE:-frappe/erpnext:v16}"
   ERP_BASE_IMAGE="${ERP_BASE_IMAGE:-}"
-  export ERP_ROT_RUT ERP_IMAGE ERP_BASE_IMAGE
+  STALWART_ENABLED="${STALWART_ENABLED:-yes}"
+  [[ "$STALWART_ENABLED" == yes || "$STALWART_ENABLED" == no ]] ||
+    fail "STALWART_ENABLED must be yes or no."
+  export ERP_ROT_RUT ERP_IMAGE ERP_BASE_IMAGE STALWART_ENABLED
 }
 
 basm_stack() {
@@ -253,7 +256,9 @@ check_deployment() {
   [[ "$address" != 0.0.0.0 ]] || address=127.0.0.1
   home_host="$PRIMARY_DOMAIN"
   if [[ "${DEPLOYMENT_MODE:-production}" == local ]]; then home_host="home.$PRIMARY_DOMAIN"; fi
-  for endpoint in "$home_host/" "$ERP_URL/api/method/ping" "$CLOUD_URL/status.php" "$MAILBOX_HOSTNAME/"; do
+  local -a endpoints=("$home_host/" "$ERP_URL/api/method/ping" "$CLOUD_URL/status.php")
+  [[ "${STALWART_ENABLED:-yes}" != yes ]] || endpoints+=("$MAILBOX_HOSTNAME/")
+  for endpoint in "${endpoints[@]}"; do
     host="${endpoint%%/*}"
     curl -fsS --connect-timeout 5 --max-time 20 --noproxy '*' \
       --resolve "$host:$port:$address" "$scheme://$host:$port/${endpoint#*/}" >/dev/null || {

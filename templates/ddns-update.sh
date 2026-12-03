@@ -39,7 +39,10 @@ if [[ -z "$current_ip" ]]; then
   note "Could not determine the public IPv4 address from either lookup service."
   exit 1
 fi
-primary_hostnames=("$PRIMARY_DOMAIN" "$ERP_URL" "$MAIL_URL" "$CLOUD_URL" "mx.$PRIMARY_DOMAIN")
+primary_hostnames=("$PRIMARY_DOMAIN" "$ERP_URL" "$CLOUD_URL")
+if [[ "${STALWART_ENABLED:-yes}" == yes ]]; then
+  primary_hostnames+=("$MAIL_URL" "mx.$PRIMARY_DOMAIN")
+fi
 if [[ " ${BASM_MODULES:-basm} " == *" fluxer "* && -n "${FLUXER_DOMAIN:-}" ]]; then
   primary_hostnames+=("$FLUXER_DOMAIN")
 fi

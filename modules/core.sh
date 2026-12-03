@@ -585,7 +585,8 @@ configure_local_mode() {
 }
 
 render_homepage() {
-  local destination="${BASM_RENDER_DIR:-$BASM_ROOT}" scheme=https port="$HTTPS_PORT" fluxer="" hotdog="" lamp="" lamp_domain=""
+  local destination="${BASM_RENDER_DIR:-$BASM_ROOT}" scheme=https port="$HTTPS_PORT" fluxer="" hotdog="" lamp="" lamp_domain="" mail="$MAILBOX_HOSTNAME"
+  [[ "${STALWART_ENABLED:-yes}" == yes ]] || mail=""
   if [[ "${DEPLOYMENT_MODE:-production}" == local ]]; then scheme=http; port="$HTTP_PORT"; fi
   if module_selected fluxer; then fluxer="$FLUXER_DOMAIN"; fi
   if module_selected hotdog; then hotdog="hotdog.$PRIMARY_DOMAIN"; fi
@@ -596,7 +597,7 @@ render_homepage() {
   install -d -m 755 "$destination/home" || return
   install -m 644 "$ROOT_DIR/docs/images/mascot.png" "$destination/home/mascot.png" || return
   /usr/bin/python3 "$ROOT_DIR/templates/render-homepage.py" "$ROOT_DIR/templates/home.html" \
-    "$COMPANY_NAME" "$scheme" "$port" "$ERP_URL" "$CLOUD_URL" "$MAILBOX_HOSTNAME" "$fluxer" "$hotdog" "$lamp" "${LAMP_PORT:-8080}" "$lamp_domain" \
+    "$COMPANY_NAME" "$scheme" "$port" "$ERP_URL" "$CLOUD_URL" "$mail" "$fluxer" "$hotdog" "$lamp" "${LAMP_PORT:-8080}" "$lamp_domain" \
     > "$destination/home/index.html" || return
   chmod 644 "$destination/home/index.html"
 }
@@ -636,10 +637,15 @@ render_stack() {
     lamp_domain="lamp.$PRIMARY_DOMAIN"
   fi
   envsubst "$compose_variables" < "$ROOT_DIR/templates/docker-compose.yml" > "$destination/docker-compose.yml" || return
+  if [[ "${STALWART_ENABLED:-yes}" == no ]]; then
+    [[ "$(grep -c '^  stalwart-mail:$' "$destination/docker-compose.yml")" == 1 ]] ||
+      fail "Cannot identify the Stalwart Compose service."
+    sed -i '/^  stalwart-mail:$/a\    profiles: ["retired-stalwart"]' "$destination/docker-compose.yml" || return
+  fi
   if [[ "${DEPLOYMENT_MODE:-production}" == local ]]; then fluxer_entrypoint=web; fi
   envsubst '${PRIMARY_DOMAIN} ${ERP_URL} ${MAIL_URL} ${CLOUD_URL} ${BIND_ADDRESS} ${HTTPS_PORT} ${MAILBOX_HOSTNAME}' \
     < "$proxy_template" |
-    /usr/bin/python3 "$ROOT_DIR/templates/render-routes.py" "$fluxer_domain" "$FLUXER_PROXY_PORT" "$fluxer_entrypoint" "$BASM_ROOT/config/traefik-custom.yml" "$hotdog_domain" "$lamp_domain" \
+    /usr/bin/python3 "$ROOT_DIR/templates/render-routes.py" "$fluxer_domain" "$FLUXER_PROXY_PORT" "$fluxer_entrypoint" "$BASM_ROOT/config/traefik-custom.yml" "$hotdog_domain" "$lamp_domain" "${STALWART_ENABLED:-yes}" \
       > "$destination/config/traefik.yml" || return
   local TRAEFIK_TRUSTED_IPS='[]'
   if [[ -f "$BASM_ROOT/config/traefik-edge-ip" ]]; then
@@ -967,6 +973,7 @@ ERP_ROT_RUT="${ERP_ROT_RUT:-no}"
 ERP_IMAGE="${ERP_IMAGE:-frappe/erpnext:v16}"
 ERP_BASE_IMAGE="${ERP_BASE_IMAGE:-}"
 MAIL_URL="$MAIL_URL"
+STALWART_ENABLED="${STALWART_ENABLED:-yes}"
 CLOUD_URL="$CLOUD_URL"
 MAILBOX_HOSTNAME="$MAILBOX_HOSTNAME"
 IP_MODE="${IP_MODE:-non-static}"
@@ -1000,7 +1007,7 @@ run_wizard() {
   local -a settings=(
     LOCAL_MODE LOCAL_BIND_ADDRESS BASM_ROOT BASM_ENV_FILE DEPLOYMENT_MODE BIND_ADDRESS
     MANAGEMENT_BIND_ADDRESS BASM_CONTAINER_PREFIX PORT_PROFILE COMPANY_NAME PRIMARY_DOMAIN
-    ADMIN_EMAIL TIMEZONE         NEXTCLOUD_ADMIN_USER BACKUP_LOCATION ERP_URL ERP_EXAMPLES ERP_ROT_RUT ERP_IMAGE ERP_BASE_IMAGE MAIL_URL CLOUD_URL
+    ADMIN_EMAIL TIMEZONE         NEXTCLOUD_ADMIN_USER BACKUP_LOCATION ERP_URL ERP_EXAMPLES ERP_ROT_RUT ERP_IMAGE ERP_BASE_IMAGE MAIL_URL CLOUD_URL STALWART_ENABLED
     IP_MODE DESEC_TOKEN BASM_MODULES HTTP_PORT HTTPS_PORT SSH_PORT SMTP_BIND_ADDRESS SMTP_PORT
     MAILBOX_HOSTNAME MAILBOX_BIND_ADDRESS MAILBOX_SETUP_BIND_ADDRESS MAILBOX_SETUP_PORT
     MAILBOX_SUBMISSION_PORT MAILBOX_IMAPS_PORT
@@ -1033,7 +1040,7 @@ run_wizard() {
 
   write_env_file
   read_deployment_settings
-  export DEPLOYMENT_MODE BIND_ADDRESS BASM_CONTAINER_PREFIX COMPANY_NAME PRIMARY_DOMAIN ADMIN_EMAIL TIMEZONE HTTP_PORT HTTPS_PORT SSH_PORT ERP_URL ERP_ROT_RUT ERP_IMAGE ERP_BASE_IMAGE MAIL_URL CLOUD_URL MAILBOX_HOSTNAME BACKUP_LOCATION BASM_ROOT BASM_MODULES DB_ROOT_PASSWORD ERP_ADMIN_PASSWORD NEXTCLOUD_ADMIN_USER NEXTCLOUD_ADMIN_PASSWORD NEXTCLOUD_DB_PASSWORD WEB_PROTOCOL SMTP_BIND_ADDRESS SMTP_PORT MAILBOX_BIND_ADDRESS MAILBOX_SETUP_BIND_ADDRESS MAILBOX_SETUP_PORT MAILBOX_SUBMISSION_PORT MAILBOX_IMAPS_PORT RESTIC_PASSWORD
+  export DEPLOYMENT_MODE BIND_ADDRESS BASM_CONTAINER_PREFIX COMPANY_NAME PRIMARY_DOMAIN ADMIN_EMAIL TIMEZONE HTTP_PORT HTTPS_PORT SSH_PORT ERP_URL ERP_ROT_RUT ERP_IMAGE ERP_BASE_IMAGE MAIL_URL CLOUD_URL MAILBOX_HOSTNAME STALWART_ENABLED BACKUP_LOCATION BASM_ROOT BASM_MODULES DB_ROOT_PASSWORD ERP_ADMIN_PASSWORD NEXTCLOUD_ADMIN_USER NEXTCLOUD_ADMIN_PASSWORD NEXTCLOUD_DB_PASSWORD WEB_PROTOCOL SMTP_BIND_ADDRESS SMTP_PORT MAILBOX_BIND_ADDRESS MAILBOX_SETUP_BIND_ADDRESS MAILBOX_SETUP_PORT MAILBOX_SUBMISSION_PORT MAILBOX_IMAPS_PORT RESTIC_PASSWORD
 }
 
 collect_wizard_settings() {
@@ -1186,7 +1193,9 @@ configure_system() {
 
   ensure_dir "$BASM_ROOT"
   ensure_dir "$BASM_ROOT/config"
-  prepare_stalwart_storage || fail "Cannot prepare Stalwart configuration storage."
+  if [[ "${STALWART_ENABLED:-yes}" == yes ]]; then
+    prepare_stalwart_storage || fail "Cannot prepare Stalwart configuration storage."
+  fi
   ensure_dir "$BASM_ROOT/data"
   ensure_dir "$BASM_ROOT/data/db-backups"
   chmod 700 "$BASM_ROOT/data/db-backups"

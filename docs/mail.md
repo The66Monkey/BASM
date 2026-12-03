@@ -7,6 +7,11 @@ external email provider, or additional MariaDB is required. Stalwart stores
 mailbox data in its persistent data directory using its embedded store; BASM's
 coordinated backup includes that data.
 
+Set `STALWART_ENABLED="no"` in `config/basm.env` when deploying BASM without
+its mail server. The rendered stack excludes Stalwart from normal startup and
+removes its routes and homepage link; existing mailbox data is retained. Manage
+DNS records and mail delivery through the replacement service.
+
 ## Initial setup
 
 The first-run setup listener is bound to loopback only. From an administrator's

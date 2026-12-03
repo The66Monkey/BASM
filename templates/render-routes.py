@@ -27,6 +27,15 @@ if __name__ == "__main__":
     domain, port, entrypoint = sys.argv[1:4]
     hotdog_domain = sys.argv[5] if len(sys.argv) > 5 else ""
     lamp_domain = sys.argv[6] if len(sys.argv) > 6 else ""
+    stalwart_enabled = sys.argv[7] if len(sys.argv) > 7 else "yes"
+    if stalwart_enabled not in {"yes", "no"}:
+        raise ValueError("STALWART_ENABLED must be yes or no")
+    if stalwart_enabled == "no":
+        config["http"]["routers"].pop("mail", None)
+        config["http"]["routers"].pop("mailbox", None)
+        config["http"].get("middlewares", {}).pop("mail-canonical", None)
+        config["http"]["services"].pop("mailbox-service", None)
+        config.pop("tcp", None)
     if domain:
         router = {
             "rule": f"Host(`{domain}`)",

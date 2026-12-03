@@ -250,7 +250,9 @@ update_deployment() (
   install -d -m 755 "$BASM_ROOT/home" || return
   install -m 644 "$stage/home/index.html" "$stage/home/mascot.png" "$BASM_ROOT/home/" || return
   install -m 755 "$release/templates/erpnext-create-site.sh" "$BASM_ROOT/config/erpnext-create-site.sh" || return
-  prepare_stalwart_storage || return
+  if [[ "${STALWART_ENABLED:-yes}" == yes ]]; then
+    prepare_stalwart_storage || return
+  fi
   for migration in "${MIGRATIONS[@]}"; do
     BASM_ROOT="$BASM_ROOT" BASM_ENV_FILE="$BASM_ENV_FILE" bash "$migration" || return
   done
